@@ -62,6 +62,11 @@ JniHook::HookJniFun(JNIEnv *env, const char *class_name, const char *method_name
     if (ArtM::GetArtMethodNativeOffset() == 0) {
         return;
     }
+    // Never call into JNI with an exception pending (CheckJNI aborts the process). A previous
+    // hook attempt, or the caller, may have left one behind.
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
     jclass clazz = env->FindClass(class_name);
     if (!clazz) {
         ALOGD("findClass fail: %s %s", class_name, method_name);
@@ -88,11 +93,19 @@ JniHook::HookJniFun(JNIEnv *env, const char *class_name, const char *method_name
         ALOGE("check flags error. class：%s, method：%s", class_name, method_name);
         return;
     }
-    *orig_fun = reinterpret_cast<void *>(artMethod[ArtM::GetArtMethodNativeOffset()]);
+    void *original = reinterpret_cast<void *>(artMethod[ArtM::GetArtMethodNativeOffset()]);
     if (env->RegisterNatives(clazz, gMethods, 1) < 0) {
+        // e.g. the platform turned this method into plain Java in a newer ART module
+        // (UnixFileSystem.canonicalize0 on recent Android 17 updates): RegisterNatives throws
+        // NoSuchMethodError. Skip this hook instead of leaving the exception pending.
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         ALOGE("jni hook error. class：%s, method：%s", class_name, method_name);
         return;
     }
+    // Only publish the original entry point once the hook is really installed.
+    *orig_fun = original;
     // FastNative
     if (HookEnv.api_level == __ANDROID_API_O__ || HookEnv.api_level == __ANDROID_API_O_MR1__) {
         ArtM::AddAccessFlag((char *) artMethod, kAccFastNative);

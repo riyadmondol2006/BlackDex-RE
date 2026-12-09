@@ -14,8 +14,8 @@ android {
         applicationId "com.riyadm.dexre"
         minSdkVersion rootProject.ext.minSdk
         targetSdkVersion rootProject.ext.targetSdk
-        versionCode 8
-        versionName "4.1.0-RE"
+        versionCode 9
+        versionName "4.2.0-RE"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 

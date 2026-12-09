@@ -76,8 +76,18 @@ Android 12. Every one of these was diagnosed on-device and fixed:
   before dumping: **Ijiami, 360 Jiagu, Tencent Legu, Bangcle/SecNeo, Baidu, Alibaba, NetEase,
   DexProtector, pairip**, and more — with a **VMP warning** when method virtualization means a dump
   can't be complete.
-- 📤 **Share / export dumps** — zip the dumped dex (renamed `classes.dex`, `classes2.dex`, … so
-  tools like jadx open them directly) and share, or open the output folder.
+- 📊 **Dump summary** — after every dump: dex count, size, classes and methods (read from the dex
+  headers), with a warning when only a small packer shell was captured.
+- 🗂️ **Dumps library** — every dump in one place, with per-dex details, **Share**, **Save as…**
+  (any folder via the system picker), copy path, copy an `adb pull` command, delete, plus storage
+  usage, **Clear all** and **Clear cache**.
+- 📥 **Open with / Share → BlackDex RE** — hand an `.apk` straight from a file manager, browser or
+  chat app; it's imported and dumped right away.
+- 🔎 **App facts before dumping** — version, target/min SDK, ABIs (and whether the 32-bit helper
+  will be used), size, split count, packer — and a warning before an existing dump is replaced.
+- 🏷️ **Filters** — *Protected* and *Dumped* chips to triage long app lists.
+- 📤 **Share / export dumps** — zip the dumped dex (duplicates removed, renamed `classes.dex`,
+  `classes2.dex`, … so tools like jadx open them directly) and share or save it.
 - 🧩 **Packer-aware dumping** — anti-self-kill hardening (seccomp + inline libc/ptrace hooks) lets
   many packers run far enough to decrypt, the target's `Application.onCreate` is driven so init-time
   packers materialise their code, and stub/host-dex filtering keeps the output to **only the target
@@ -112,11 +122,13 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ## Usage
 
 1. Install and open **BlackDex RE**.
-2. Pick an installed app, or tap **Open APK** to choose an `.apk`. A protection badge tells you if
-   it's packed.
-3. Confirm. The app is launched in the sandbox and its DEX is snapshotted from memory.
-4. On success, **Share** the zipped dex or **Open folder**. Default output:
-   `/sdcard/Android/data/com.riyadm.dexre/files/dump/<package>/`
+2. Pick an installed app, tap **Open APK** to choose an `.apk`, or use **Open with / Share** on an
+   `.apk` from another app. A protection badge tells you if it's packed.
+3. Confirm (the dialog shows version, SDK levels, ABIs and packer). The app is launched in the
+   sandbox and its DEX is snapshotted from memory.
+4. On success you get a summary (dex / classes / methods); **Share** the zipped dex or
+   **View dump**. Default output: `/sdcard/Android/data/com.riyadm.dexre/files/dump/<package>/`
+5. The **Dumps** screen (history icon) lists every dump for sharing, saving or deleting later.
 
 **Settings** — theme & dynamic color, show system apps, output path, *Hook dump* (ART hooks for
 better success on packers), *Deep unpacking* (restore in-memory code items; slower).

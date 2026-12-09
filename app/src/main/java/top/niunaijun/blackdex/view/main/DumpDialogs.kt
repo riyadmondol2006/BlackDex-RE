@@ -12,7 +12,8 @@ import top.niunaijun.blackdex.R
 interface DumpDialogHost {
     fun onConfirmDump(packageName: String)
     fun onShareDump(dir: String)
-    fun onOpenDumpFolder(dir: String)
+    /** Opens the Dumps screen with the detail sheet of [dir]. */
+    fun onViewDump(dir: String)
     fun onReportIssue()
 }
 
@@ -55,7 +56,8 @@ class ConfirmDumpDialog : DialogFragment() {
 }
 
 /**
- * Dump result: success offers Done / Share / Open folder; failure offers Done / Report issue.
+ * Dump result: success offers Done / Share / View dump; failure offers Done / Report issue.
+ * All content arrives as plain-string arguments (summary included), so it restores on rotation.
  */
 class DumpResultDialog : DialogFragment() {
 
@@ -70,8 +72,8 @@ class DumpResultDialog : DialogFragment() {
             builder.setNeutralButton(R.string.share) { _, _ ->
                 (activity as? DumpDialogHost)?.onShareDump(dir)
             }
-            builder.setNegativeButton(R.string.open_folder) { _, _ ->
-                (activity as? DumpDialogHost)?.onOpenDumpFolder(dir)
+            builder.setNegativeButton(R.string.view_dump) { _, _ ->
+                (activity as? DumpDialogHost)?.onViewDump(dir)
             }
         } else if (args.getBoolean(ARG_REPORT)) {
             builder.setNegativeButton(R.string.report_issue) { _, _ ->

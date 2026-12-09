@@ -23,7 +23,7 @@ open class PermissionActivity : BaseActivity() {
     protected var requestPermissionCallback: ((Boolean) -> Unit)? = null
 
     protected fun requestStoragePermission() {
-        if (BuildCompat.isR()) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             if (Environment.isExternalStorageManager()) {
                 requestPermissionCallback?.invoke(true)
             } else {

@@ -15,7 +15,6 @@
     <string name="cancel">Cancelar</string>
     <string name="dex_save">Los archivos .dex se guardaron en:\n%1$s</string>
     <string name="error_msg">Error: %1$s</string>
-    <string name="open_folder">Abrir carpeta</string>
     <string name="share">Compartir</string>
     <string name="grant_permission">Permiso requerido</string>
     <string name="request_again">Reintentar</string>
@@ -66,9 +65,88 @@
     <string name="dump_finishing">Finalizando…</string>
     <string name="dump_busy">Ya hay un desempaquetado en curso.</string>
     <string name="import_failed">No se pudo leer el archivo seleccionado.</string>
-    <string name="open_folder_failed">Ninguna aplicación de este dispositivo puede abrir la carpeta. Usa Compartir para exportar los archivos.</string>
     <string name="preparing_share">Preparando para compartir…</string>
     <string name="share_chooser_title">Compartir DEX extraídos</string>
     <string name="share_failed">No se pudieron empaquetar los archivos para compartir.</string>
 
+    <plurals name="dex_count">
+        <item quantity="one">%d dex</item>
+        <item quantity="many">%d dex</item>
+        <item quantity="other">%d dex</item>
+    </plurals>
+    <plurals name="class_count">
+        <item quantity="one">%1$s clase</item>
+        <item quantity="many">%1$s clases</item>
+        <item quantity="other">%1$s clases</item>
+    </plurals>
+    <plurals name="method_count">
+        <item quantity="one">%1$s método</item>
+        <item quantity="many">%1$s métodos</item>
+        <item quantity="other">%1$s métodos</item>
+    </plurals>
+    <plurals name="duplicates_skipped">
+        <item quantity="one">Se omitió %d archivo duplicado (mismo contenido)</item>
+        <item quantity="many">Se omitieron %d archivos duplicados (mismo contenido)</item>
+        <item quantity="other">Se omitieron %d archivos duplicados (mismo contenido)</item>
+    </plurals>
+    <string name="shell_only_warning">Solo se capturó un pequeño envoltorio (shell): puede que el código real esté cifrado o se cargue más tarde.</string>
+    <string name="dex_invalid">no es un dex válido</string>
+    <string name="dex_compact">dex compacto (cdex)</string>
+    <string name="dex_truncated">truncado</string>
+    <string name="view_dump">Ver volcado</string>
+    <string name="dump_saved">Guardado.</string>
+
+    <string name="dumps_title">Volcados</string>
+    <string name="dumps_empty">Aún no hay volcados.\nDesempaqueta una aplicación y sus archivos .dex aparecerán aquí.</string>
+    <string name="dumps_usage">%1$s en uso</string>
+    <string name="view_details">Ver detalles</string>
+    <string name="loading">Cargando…</string>
+    <string name="dump_files">Archivos</string>
+    <string name="save_as">Guardar como…</string>
+    <string name="copy_path">Copiar ruta</string>
+    <string name="copy_adb_pull">Copiar comando adb pull</string>
+    <string name="path_copied">Ruta copiada</string>
+    <string name="adb_command_copied">Comando copiado</string>
+    <string name="delete">Eliminar</string>
+    <string name="delete_dump_title">¿Eliminar volcado?</string>
+    <string name="delete_dump_msg">¿Eliminar el volcado de %1$s (%2$s)? Esta acción no se puede deshacer.</string>
+    <string name="dump_deleted">Se eliminó %1$s</string>
+    <string name="clear_all_dumps">Eliminar todos los volcados</string>
+    <plurals name="clear_all_dumps_msg">
+        <item quantity="one">¿Eliminar %1$d volcado (%2$s)? Esta acción no se puede deshacer.</item>
+        <item quantity="many">¿Eliminar los %1$d volcados (%2$s)? Esta acción no se puede deshacer.</item>
+        <item quantity="other">¿Eliminar los %1$d volcados (%2$s)? Esta acción no se puede deshacer.</item>
+    </plurals>
+    <string name="dumps_cleared">Se eliminaron todos los volcados (%1$s liberados)</string>
+    <string name="clear_cache">Borrar caché</string>
+    <string name="cache_cleared">Caché borrada (%1$s liberados)</string>
+
+    <string name="filter_protected">Protegidas</string>
+    <string name="filter_dumped">Volcadas</string>
+    <string name="filter_query">«%1$s»</string>
+    <string name="empty_filtered">Ninguna aplicación coincide con %1$s</string>
+
+    <string name="fact_version">Versión %1$s (%2$d)</string>
+    <string name="fact_sdk">SDK de destino %1$d · SDK mínimo %2$d</string>
+    <string name="fact_target_sdk">SDK de destino %1$d</string>
+    <string name="fact_abis">ABI: %1$s</string>
+    <string name="fact_abis_none">ninguna (solo Java)</string>
+    <string name="fact_32bit_helper">se ejecuta en el asistente de 32 bits</string>
+    <string name="fact_size">Tamaño %1$s</string>
+    <plurals name="fact_splits">
+        <item quantity="one">%d APK dividido</item>
+        <item quantity="many">%d APK divididos</item>
+        <item quantity="other">%d APK divididos</item>
+    </plurals>
+    <string name="protection_none">no detectada</string>
+    <plurals name="existing_dump_warning">
+        <item quantity="one">Se reemplazará el volcado existente (%1$d dex, %2$s).</item>
+        <item quantity="many">Se reemplazará el volcado existente (%1$d dex, %2$s).</item>
+        <item quantity="other">Se reemplazará el volcado existente (%1$d dex, %2$s).</item>
+    </plurals>
+    <string name="dump_running">Extrayendo métodos…</string>
+    <string name="protection_label">Protección: %1$s</string>
+    <string name="vmp_warning">⚠ Métodos virtualizados (VMP): el volcado contendrá la estructura de clases, pero no el cuerpo de los métodos virtualizados.</string>
+    <string name="abi_mismatch_title">Arquitectura incorrecta</string>
+    <string name="abi_mismatch_msg">Esta app solo incluye bibliotecas nativas para una arquitectura de CPU que este dispositivo no puede ejecutar (esta instalación admite %1$s). Muchos teléfonos nuevos no tienen entorno de 32 bits, así que las apps solo de 32 bits no se pueden volcar en ellos. Prueba con un dispositivo que todavía admita apps de 32 bits.</string>
 </resources>

@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import top.niunaijun.blackdex.R
 import java.io.File
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -16,25 +17,48 @@ import java.util.zip.ZipOutputStream
  */
 object ExportUtil {
 
+    /** Cache sub-directory the share zips are written to (see res/xml/file_paths.xml). */
+    const val EXPORT_DIR = "export"
+
     private fun authority(context: Context) = "${context.packageName}.fileprovider"
 
-    fun zipDump(context: Context, dumpDir: File, packageName: String): File? {
-        val dexFiles = dumpDir.listFiles { f -> f.isFile && f.name.endsWith(".dex") }
-            ?.sortedByDescending { it.length() } ?: return null
-        if (dexFiles.isEmpty()) return null
+    /**
+     * The dex files to export, largest first, with duplicates removed: the same dex is often
+     * dumped twice (`hook_*` and `cookie_*`), recognisable by an identical header signature.
+     */
+    fun exportableDex(dumpDir: File): List<File> {
+        val files = DexInspector.dexFiles(dumpDir)
+            .sortedWith(compareByDescending<File> { it.length() }.thenBy { it.name })
+        val seen = HashSet<String>()
+        return files.filter { file ->
+            val sig = DexInspector.inspect(file).signatureHex
+            sig == null || seen.add(sig)
+        }
+    }
 
-        val outDir = File(context.cacheDir, "export").apply { mkdirs() }
-        val zipFile = File(outDir, "${packageName}_dex.zip")
-        runCatching {
-            ZipOutputStream(zipFile.outputStream().buffered()).use { zos ->
-                dexFiles.forEachIndexed { index, dex ->
-                    val entryName = if (index == 0) "classes.dex" else "classes${index + 1}.dex"
-                    zos.putNextEntry(ZipEntry(entryName))
-                    dex.inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
+    /** Writes the dump as a zip to [out]. Returns false if there is nothing to export. */
+    fun writeDumpZip(dumpDir: File, out: OutputStream): Boolean {
+        val dexFiles = exportableDex(dumpDir)
+        if (dexFiles.isEmpty()) return false
+        ZipOutputStream(out.buffered()).use { zos ->
+            dexFiles.forEachIndexed { index, dex ->
+                val entryName = if (index == 0) "classes.dex" else "classes${index + 1}.dex"
+                zos.putNextEntry(ZipEntry(entryName))
+                dex.inputStream().use { it.copyTo(zos) }
+                zos.closeEntry()
             }
-        }.onFailure { return null }
+        }
+        return true
+    }
+
+    fun zipDump(context: Context, dumpDir: File, packageName: String): File? {
+        val outDir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
+        val zipFile = File(outDir, "${packageName}_dex.zip")
+        val ok = runCatching { writeDumpZip(dumpDir, zipFile.outputStream()) }.getOrDefault(false)
+        if (!ok) {
+            zipFile.delete()
+            return null
+        }
         return zipFile
     }
 
@@ -48,23 +72,5 @@ object ExportUtil {
         context.startActivity(
             Intent.createChooser(intent, context.getString(R.string.share_chooser_title))
         )
-    }
-
-    /**
-     * Try to open the dump folder in a file manager (best effort).
-     *
-     * @return true if an app accepted the request; false if none could (most file managers
-     * cannot browse another app's private directory), so the caller can suggest Share instead.
-     */
-    fun openFolder(context: Context, dumpDir: File): Boolean {
-        return runCatching {
-            val uri = FileProvider.getUriForFile(context, authority(context), dumpDir)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "resource/folder")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
     }
 }

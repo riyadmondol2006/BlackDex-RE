@@ -1,5 +1,7 @@
 package top.niunaijun.blackdex.data.entity
 
+import top.niunaijun.blackdex.util.DumpSummary
+
 /**
  * Presentation state of the single dump operation the UI is tracking. Held by the ViewModel so
  * it survives configuration changes; the Activity and dialogs only render it.
@@ -17,6 +19,8 @@ data class DumpUiState(
     val outputDir: String? = null,
     val error: Error = Error.NONE,
     val errorMessage: String? = null,
+    /** Header-level summary of the dumped dex, computed once a dump succeeds. */
+    val summary: DumpSummary? = null,
     /** True once the Activity has shown the result dialog for this operation. */
     val resultDelivered: Boolean = false,
 ) {

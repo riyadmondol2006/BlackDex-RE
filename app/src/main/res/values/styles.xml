@@ -55,4 +55,26 @@
         <item name="android:importantForAccessibility">yes</item>
     </style>
 
+    <!-- Action row of a bottom sheet: full width, 56dp tall (>= 48dp touch target), icon + label. -->
+    <style name="Widget.BlackDex.SheetAction" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="drawableTint">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <style name="Widget.BlackDex.SheetAction.Destructive">
+        <item name="android:textColor">?attr/colorError</item>
+        <item name="drawableTint">?attr/colorError</item>
+    </style>
+
 </resources>

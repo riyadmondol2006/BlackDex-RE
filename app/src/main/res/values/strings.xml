@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">BlackDex RE</string>
+    <string name="app_name" translatable="false">BlackDex RE</string>
 
     <!-- main -->
     <string name="search_hint">Search apps</string>
@@ -20,7 +20,6 @@
     <string name="cancel">Cancel</string>
     <string name="dex_save">.dex files were saved in:\n%1$s</string>
     <string name="error_msg">Error: %1$s</string>
-    <string name="open_folder">Open folder</string>
     <string name="share">Share</string>
 
     <!-- permission -->
@@ -83,11 +82,83 @@
     <string name="dump_finishing">Finishing…</string>
     <string name="dump_busy">An unpack is already running.</string>
     <string name="import_failed">Couldn\'t read the selected file.</string>
-    <string name="open_folder_failed">No app on this device can open the folder. Use Share to export the dump instead.</string>
     <string name="preparing_share">Preparing share…</string>
     <string name="share_chooser_title">Share dumped DEX</string>
     <string name="share_failed">Couldn\'t package the dump for sharing.</string>
 
     <string name="abi_mismatch_title">Wrong architecture</string>
     <string name="abi_mismatch_msg">This app only ships native libraries for a CPU architecture this device cannot run (this install supports %1$s). Many newer phones have no 32-bit runtime at all, so 32-bit-only apps cannot be dumped on them. Try a device that still supports 32-bit apps.</string>
+
+    <!-- dump summary -->
+    <plurals name="dex_count">
+        <item quantity="one">%d dex</item>
+        <item quantity="other">%d dex</item>
+    </plurals>
+    <plurals name="class_count">
+        <item quantity="one">%1$s class</item>
+        <item quantity="other">%1$s classes</item>
+    </plurals>
+    <plurals name="method_count">
+        <item quantity="one">%1$s method</item>
+        <item quantity="other">%1$s methods</item>
+    </plurals>
+    <plurals name="duplicates_skipped">
+        <item quantity="one">%d duplicate file skipped (same content)</item>
+        <item quantity="other">%d duplicate files skipped (same content)</item>
+    </plurals>
+    <string name="shell_only_warning">Only a small shell was captured — the real code may be encrypted or loaded later.</string>
+    <string name="dex_invalid">not a valid dex</string>
+    <string name="dex_compact">compact dex (cdex)</string>
+    <string name="dex_truncated">truncated</string>
+    <string name="view_dump">View dump</string>
+    <string name="dump_saved">Saved.</string>
+
+    <!-- dumps screen -->
+    <string name="dumps_title">Dumps</string>
+    <string name="dumps_empty">No dumps yet.\nUnpack an app and its .dex files show up here.</string>
+    <string name="dumps_usage">%1$s used</string>
+    <string name="view_details">View details</string>
+    <string name="loading">Loading…</string>
+    <string name="dump_files">Files</string>
+    <string name="save_as">Save as…</string>
+    <string name="copy_path">Copy path</string>
+    <string name="copy_adb_pull">Copy adb pull command</string>
+    <string name="path_copied">Path copied</string>
+    <string name="adb_command_copied">Command copied</string>
+    <string name="delete">Delete</string>
+    <string name="delete_dump_title">Delete dump?</string>
+    <string name="delete_dump_msg">Delete the dump of %1$s (%2$s)? This can\'t be undone.</string>
+    <string name="dump_deleted">Deleted %1$s</string>
+    <string name="clear_all_dumps">Clear all dumps</string>
+    <plurals name="clear_all_dumps_msg">
+        <item quantity="one">Delete %1$d dump (%2$s)? This can\'t be undone.</item>
+        <item quantity="other">Delete all %1$d dumps (%2$s)? This can\'t be undone.</item>
+    </plurals>
+    <string name="dumps_cleared">All dumps deleted (%1$s freed)</string>
+    <string name="clear_cache">Clear cache</string>
+    <string name="cache_cleared">Cache cleared (%1$s freed)</string>
+
+    <!-- filters -->
+    <string name="filter_protected">Protected</string>
+    <string name="filter_dumped">Dumped</string>
+    <string name="filter_query">“%1$s”</string>
+    <string name="empty_filtered">No apps match %1$s</string>
+
+    <!-- app facts (confirm dialog) -->
+    <string name="fact_version">Version %1$s (%2$d)</string>
+    <string name="fact_sdk">Target SDK %1$d · Min SDK %2$d</string>
+    <string name="fact_target_sdk">Target SDK %1$d</string>
+    <string name="fact_abis">ABIs: %1$s</string>
+    <string name="fact_abis_none">none (Java only)</string>
+    <string name="fact_32bit_helper">runs in 32-bit helper</string>
+    <string name="fact_size">Size %1$s</string>
+    <plurals name="fact_splits">
+        <item quantity="one">%d split APK</item>
+        <item quantity="other">%d split APKs</item>
+    </plurals>
+    <string name="protection_none">none detected</string>
+    <plurals name="existing_dump_warning">
+        <item quantity="one">Existing dump (%1$d dex, %2$s) will be replaced.</item>
+        <item quantity="other">Existing dump (%1$d dex, %2$s) will be replaced.</item>
+    </plurals>
 </resources>

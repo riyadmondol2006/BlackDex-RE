@@ -15,7 +15,6 @@
     <string name="cancel">取消</string>
     <string name="dex_save">DEX 文件储存在：\n%1$s</string>
     <string name="error_msg">错误原因：%1$s</string>
-    <string name="open_folder">打开文件夹</string>
     <string name="share">分享</string>
     <string name="grant_permission">授予权限</string>
     <string name="request_again">再次申请</string>
@@ -66,9 +65,74 @@
     <string name="dump_finishing">正在收尾…</string>
     <string name="dump_busy">已有脱壳任务正在进行。</string>
     <string name="import_failed">无法读取所选文件。</string>
-    <string name="open_folder_failed">此设备上没有可打开该文件夹的应用。请使用“分享”导出脱壳结果。</string>
     <string name="preparing_share">正在准备分享…</string>
     <string name="share_chooser_title">分享导出的 DEX</string>
     <string name="share_failed">无法打包脱壳结果以供分享。</string>
 
+    <plurals name="dex_count">
+        <item quantity="other">%d 个 dex</item>
+    </plurals>
+    <plurals name="class_count">
+        <item quantity="other">%1$s 个类</item>
+    </plurals>
+    <plurals name="method_count">
+        <item quantity="other">%1$s 个方法</item>
+    </plurals>
+    <plurals name="duplicates_skipped">
+        <item quantity="other">已跳过 %d 个重复文件（内容相同）</item>
+    </plurals>
+    <string name="shell_only_warning">只捕获到一个很小的壳——真实代码可能仍被加密或稍后才加载。</string>
+    <string name="dex_invalid">不是有效的 dex</string>
+    <string name="dex_compact">紧凑 dex（cdex）</string>
+    <string name="dex_truncated">已截断</string>
+    <string name="view_dump">查看结果</string>
+    <string name="dump_saved">已保存。</string>
+
+    <string name="dumps_title">脱壳记录</string>
+    <string name="dumps_empty">还没有脱壳结果。\n脱壳一个应用后，它的 .dex 文件会显示在这里。</string>
+    <string name="dumps_usage">已占用 %1$s</string>
+    <string name="view_details">查看详情</string>
+    <string name="loading">正在加载…</string>
+    <string name="dump_files">文件</string>
+    <string name="save_as">另存为…</string>
+    <string name="copy_path">复制路径</string>
+    <string name="copy_adb_pull">复制 adb pull 命令</string>
+    <string name="path_copied">已复制路径</string>
+    <string name="adb_command_copied">已复制命令</string>
+    <string name="delete">删除</string>
+    <string name="delete_dump_title">删除脱壳结果？</string>
+    <string name="delete_dump_msg">删除 %1$s 的脱壳结果（%2$s）？此操作无法撤销。</string>
+    <string name="dump_deleted">已删除 %1$s</string>
+    <string name="clear_all_dumps">清除所有脱壳结果</string>
+    <plurals name="clear_all_dumps_msg">
+        <item quantity="other">删除全部 %1$d 个脱壳结果（%2$s）？此操作无法撤销。</item>
+    </plurals>
+    <string name="dumps_cleared">已删除所有脱壳结果（释放 %1$s）</string>
+    <string name="clear_cache">清除缓存</string>
+    <string name="cache_cleared">已清除缓存（释放 %1$s）</string>
+
+    <string name="filter_protected">已加固</string>
+    <string name="filter_dumped">已脱壳</string>
+    <string name="filter_query">“%1$s”</string>
+    <string name="empty_filtered">没有符合 %1$s 的应用</string>
+
+    <string name="fact_version">版本 %1$s（%2$d）</string>
+    <string name="fact_sdk">目标 SDK %1$d · 最低 SDK %2$d</string>
+    <string name="fact_target_sdk">目标 SDK %1$d</string>
+    <string name="fact_abis">ABI：%1$s</string>
+    <string name="fact_abis_none">无（纯 Java）</string>
+    <string name="fact_32bit_helper">在 32 位助手中运行</string>
+    <string name="fact_size">大小 %1$s</string>
+    <plurals name="fact_splits">
+        <item quantity="other">%d 个拆分 APK</item>
+    </plurals>
+    <string name="protection_none">未检测到</string>
+    <plurals name="existing_dump_warning">
+        <item quantity="other">已有的脱壳结果（%1$d 个 dex，%2$s）将被替换。</item>
+    </plurals>
+    <string name="dump_running">正在提取方法…</string>
+    <string name="protection_label">加固：%1$s</string>
+    <string name="vmp_warning">⚠ 方法已虚拟化（VMP）：导出结果只包含类结构，不包含被虚拟化的方法体。</string>
+    <string name="abi_mismatch_title">架构不匹配</string>
+    <string name="abi_mismatch_msg">此应用只包含本设备无法运行的 CPU 架构的原生库（当前安装支持 %1$s）。许多新手机已不再提供 32 位运行环境，因此无法在这些设备上脱壳仅支持 32 位的应用。请换用仍支持 32 位应用的设备。</string>
 </resources>

@@ -25,18 +25,24 @@ import com.google.android.material.snackbar.Snackbar
 import top.niunaijun.blackbox.BlackDexCore
 import top.niunaijun.blackdex.R
 import top.niunaijun.blackdex.app.AppManager
+import top.niunaijun.blackdex.data.DumpStore
 import top.niunaijun.blackdex.data.entity.AppInfo
 import top.niunaijun.blackdex.data.entity.DumpUiState
 import top.niunaijun.blackdex.data.entity.DumpUiState.Error
 import top.niunaijun.blackdex.data.entity.DumpUiState.Phase
 import top.niunaijun.blackdex.databinding.ActivityMainBinding
-import top.niunaijun.blackdex.util.ExportUtil
+import top.niunaijun.blackdex.util.DexInspector
 import top.niunaijun.blackdex.util.InjectionUtil
 import top.niunaijun.blackdex.util.inflate
+import top.niunaijun.blackdex.util.observeExportEvents
 import top.niunaijun.blackdex.view.base.PermissionActivity
+import top.niunaijun.blackdex.view.base.WelcomeActivity
+import top.niunaijun.blackdex.view.dumps.DumpsActivity
 import top.niunaijun.blackdex.view.setting.SettingActivity
 import top.niunaijun.blackdex.view.widget.ProgressDialog
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 
 class MainActivity : PermissionActivity(), DumpDialogHost {
 
@@ -69,6 +75,22 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
         initView()
         initViewModel()
         initSearch()
+        initFilterChips()
+        // An APK handed to us via "Open with" / Share. Only on a fresh start: after rotation the
+        // intent has already been consumed (and the restored intent is the consumed one).
+        if (savedInstanceState == null) handleIncomingApk(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingApk(intent)
+    }
+
+    /** Starts dumping an APK forwarded by [WelcomeActivity]; consumes the intent either way. */
+    private fun handleIncomingApk(intent: Intent?) {
+        val uri = WelcomeActivity.incomingApkUri(intent) ?: return
+        setIntent(Intent())
+        if (!viewModel.importAndDump(uri)) showSnackbar(getString(R.string.dump_busy))
     }
 
     override fun onResume() {
@@ -81,6 +103,8 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
         if (viewModel.reloadIfFilterChanged()) {
             viewBinding.swipeRefresh.isRefreshing = true
         }
+        // Dumps may have been deleted on the Dumps screen.
+        viewModel.refreshDumpedPackages()
     }
 
     /**
@@ -182,14 +206,53 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
             showSnackbar(getString(R.string.dump_busy))
             return
         }
-        val sb = StringBuilder(data.packageName)
-        if (data.packer.isProtected) {
-            sb.append("\n\n").append(getString(R.string.protection_label, data.packer.name))
-            if (data.packer.vmpLikely) {
-                sb.append("\n").append(getString(R.string.vmp_warning))
+        ConfirmDumpDialog.show(supportFragmentManager, data.packageName, data.name, buildConfirmMessage(data))
+    }
+
+    /** Package, a compact facts block, packer status and (if any) the overwrite warning. */
+    private fun buildConfirmMessage(data: AppInfo): String {
+        val sb = StringBuilder(data.packageName).append("\n")
+        if (!data.versionName.isNullOrEmpty()) {
+            sb.append("\n").append(getString(R.string.fact_version, data.versionName, data.versionCode))
+        }
+        if (data.targetSdk > 0) {
+            sb.append("\n").append(
+                if (data.minSdk > 0) getString(R.string.fact_sdk, data.targetSdk, data.minSdk)
+                else getString(R.string.fact_target_sdk, data.targetSdk)
+            )
+        }
+        val abis = if (data.abis.isEmpty()) getString(R.string.fact_abis_none)
+        else data.abis.joinToString(", ")
+        sb.append("\n").append(getString(R.string.fact_abis, abis))
+        if (data.is32BitOnly) sb.append(" · ").append(getString(R.string.fact_32bit_helper))
+        if (data.apkSize > 0) {
+            sb.append("\n").append(getString(R.string.fact_size, DexInspector.formatSize(data.apkSize)))
+            if (data.splitCount > 0) {
+                sb.append(" · ").append(
+                    resources.getQuantityString(R.plurals.fact_splits, data.splitCount, data.splitCount)
+                )
             }
         }
-        ConfirmDumpDialog.show(supportFragmentManager, data.packageName, data.name, sb.toString())
+        sb.append("\n").append(
+            getString(
+                R.string.protection_label,
+                if (data.packer.isProtected) data.packer.name else getString(R.string.protection_none)
+            )
+        )
+        if (data.packer.vmpLikely) {
+            sb.append("\n\n").append(getString(R.string.vmp_warning))
+        }
+        // Computed at click time: a dump may have been made/deleted since the list loaded.
+        runCatching { DumpStore.latest(data.packageName) }.getOrNull()?.let { existing ->
+            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(Date(existing.lastModified))
+            sb.append("\n\n").append(
+                resources.getQuantityString(
+                    R.plurals.existing_dump_warning, existing.dexCount, existing.dexCount, date
+                )
+            )
+        }
+        return sb.toString()
     }
 
     private fun copyPackageName(data: AppInfo) {
@@ -215,28 +278,17 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
                 this.appList = it
                 viewBinding.swipeRefresh.isRefreshing = false
                 showListLoading(false)
-                filterApp(viewBinding.searchEdit.text?.toString() ?: "")
+                filterApp(currentQuery())
             }
         }
 
         viewModel.dumpState.observe(this) { renderDumpState(it) }
 
-        viewModel.shareEvent.observe(this) { event ->
-            when (event) {
-                null -> Unit
-                MainViewModel.ShareEvent.Preparing ->
-                    showSnackbar(getString(R.string.preparing_share))
-                is MainViewModel.ShareEvent.Ready -> {
-                    viewModel.consumeShareEvent()
-                    runCatching { ExportUtil.shareZip(this, event.zip) }
-                        .onFailure { showSnackbar(getString(R.string.share_failed)) }
-                }
-                MainViewModel.ShareEvent.Failed -> {
-                    viewModel.consumeShareEvent()
-                    showSnackbar(getString(R.string.share_failed))
-                }
-            }
+        viewModel.dumpedPackages.observe(this) {
+            if (viewModel.filterDumped) filterApp(currentQuery())
         }
+
+        observeExportEvents(this, viewModel.exporter) { showSnackbar(it) }
     }
 
     private fun renderDumpState(state: DumpUiState?) {
@@ -259,7 +311,7 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
         when {
             success -> {
                 title = getString(R.string.unpack_success)
-                message = getString(R.string.dex_save, state.outputDir.orEmpty())
+                message = buildSuccessMessage(state)
             }
             state.error == Error.ABI_MISMATCH -> {
                 title = getString(R.string.abi_mismatch_title)
@@ -286,6 +338,33 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
         }
     }
 
+    private fun buildSuccessMessage(state: DumpUiState): String {
+        val sb = StringBuilder()
+        state.summary?.takeIf { it.dexes.isNotEmpty() }?.let { summary ->
+            sb.append(DexInspector.formatSummary(this, summary))
+            if (summary.shellOnly) sb.append("\n\n").append(getString(R.string.shell_only_warning))
+            sb.append("\n\n")
+        }
+        sb.append(getString(R.string.dex_save, state.outputDir.orEmpty()))
+        return sb.toString()
+    }
+
+    private fun initFilterChips() {
+        viewBinding.chipProtected.isChecked = viewModel.filterProtected
+        viewBinding.chipDumped.isChecked = viewModel.filterDumped
+        viewBinding.chipProtected.setOnCheckedChangeListener { _, checked ->
+            viewModel.filterProtected = checked
+            filterApp(currentQuery())
+        }
+        viewBinding.chipDumped.setOnCheckedChangeListener { _, checked ->
+            viewModel.filterDumped = checked
+            if (checked) viewModel.refreshDumpedPackages()
+            filterApp(currentQuery())
+        }
+    }
+
+    private fun currentQuery() = viewBinding.searchEdit.text?.toString() ?: ""
+
     private fun initSearch() {
         viewBinding.searchEdit.doAfterTextChanged { text ->
             filterApp(text?.toString() ?: "")
@@ -302,10 +381,16 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
 
     private fun filterApp(newText: String) {
         val query = newText.trim()
-        val newList = if (query.isEmpty()) appList else appList.filter {
-            it.name.contains(query, true) || it.packageName.contains(query, true)
+        val protectedOnly = viewModel.filterProtected
+        val dumpedOnly = viewModel.filterDumped
+        val dumped = viewModel.dumpedPackages.value.orEmpty()
+        val newList = appList.filter {
+            (query.isEmpty() || it.name.contains(query, true) || it.packageName.contains(query, true)) &&
+                (!protectedOnly || it.packer.isProtected) &&
+                (!dumpedOnly || it.packageName in dumped)
         }
         mAdapter.replaceData(newList)
+        viewBinding.emptyText.text = emptyText(query, protectedOnly, dumpedOnly)
         viewBinding.emptyView.isVisible = newList.isEmpty() && !viewBinding.listLoading.isVisible
         // A short (non-scrollable) result list can't trigger the scroll listener; re-extend here.
         viewBinding.recyclerView.post {
@@ -313,6 +398,17 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
                 viewBinding.fab.extend()
             }
         }
+    }
+
+    /** Empty-list message that names the active search and filters. */
+    private fun emptyText(query: String, protectedOnly: Boolean, dumpedOnly: Boolean): String {
+        if (query.isEmpty() && !protectedOnly && !dumpedOnly) return getString(R.string.empty_apps)
+        val active = buildList {
+            if (protectedOnly) add(getString(R.string.filter_protected))
+            if (dumpedOnly) add(getString(R.string.filter_dumped))
+            if (query.isNotEmpty()) add(getString(R.string.filter_query, query))
+        }
+        return getString(R.string.empty_filtered, active.joinToString(" · "))
     }
 
     private fun showListLoading(loading: Boolean) {
@@ -345,15 +441,11 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
     }
 
     override fun onShareDump(dir: String) {
-        viewModel.prepareShare(File(dir))
+        viewModel.exporter.share(File(dir))
     }
 
-    override fun onOpenDumpFolder(dir: String) {
-        if (!ExportUtil.openFolder(this, File(dir))) {
-            showSnackbar(getString(R.string.open_folder_failed), R.string.share) {
-                onShareDump(dir)
-            }
-        }
+    override fun onViewDump(dir: String) {
+        startActivity(DumpsActivity.intent(this, dir))
     }
 
     override fun onReportIssue() {
@@ -373,6 +465,7 @@ class MainActivity : PermissionActivity(), DumpDialogHost {
         when (item.itemId) {
             R.id.main_git -> openUrl(REPO_URL)
             R.id.main_setting -> startActivity(Intent(this, SettingActivity::class.java))
+            R.id.main_dumps -> startActivity(DumpsActivity.intent(this, null))
         }
         return super.onOptionsItemSelected(item)
     }

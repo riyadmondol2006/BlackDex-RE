@@ -43,28 +43,41 @@ object PackerDetector {
         Sig("Google pairip", listOf("libpairipcore.so", "com/pairip/"), vmp = true),
     )
 
-    fun detect(apk: File): PackerInfo {
+    /** Result of one pass over an APK's entries: the packer and the native ABIs it ships. */
+    data class ApkScan(val packer: PackerInfo, val abis: List<String>)
+
+    fun detect(apk: File): PackerInfo = scan(apk).packer
+
+    /** Reads the zip directory once for both packer markers and `lib/<abi>/` ABIs. */
+    fun scan(apk: File): ApkScan {
         val entries = HashSet<String>()
+        val abis = LinkedHashSet<String>()
         try {
             ZipFile(apk).use { zip ->
                 val e = zip.entries()
                 var count = 0
                 while (e.hasMoreElements() && count < 6000) {
-                    entries.add(e.nextElement().name.lowercase())
+                    val name = e.nextElement().name
+                    if (name.startsWith("lib/")) {
+                        val slash = name.indexOf('/', 4)
+                        if (slash > 4) abis.add(name.substring(4, slash))
+                    }
+                    entries.add(name.lowercase())
                     count++
                 }
             }
         } catch (t: Throwable) {
-            return PackerInfo.NONE
+            return ApkScan(PackerInfo.NONE, emptyList())
         }
+        val abiList = abis.toList()
         for (sig in SIGNATURES) {
             for (marker in sig.markers) {
                 val m = marker.lowercase()
                 if (entries.any { it.contains(m) }) {
-                    return PackerInfo(sig.packer, true, sig.vmp)
+                    return ApkScan(PackerInfo(sig.packer, true, sig.vmp), abiList)
                 }
             }
         }
-        return PackerInfo.NONE
+        return ApkScan(PackerInfo.NONE, abiList)
     }
 }

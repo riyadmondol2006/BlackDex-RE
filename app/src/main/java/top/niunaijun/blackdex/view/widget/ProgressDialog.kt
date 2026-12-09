@@ -56,10 +56,14 @@ class ProgressDialog : DialogFragment() {
                     getString(R.string.dump_progress_dex, state.current, state.total)
                 }
             }
-            else -> {
-                if (!b.progress.isIndeterminate) b.progress.isIndeterminate = true
-                b.status.setText(R.string.dump_preparing)
-            }
+            else -> Unit
+        }
+        if (!state.hasValidProgress) {
+            // No totals (yet): launching, or summarising a dump that reported no progress.
+            if (!b.progress.isIndeterminate) b.progress.isIndeterminate = true
+            b.status.setText(
+                if (state.phase == Phase.FINISHING) R.string.dump_finishing else R.string.dump_preparing
+            )
         }
     }
 

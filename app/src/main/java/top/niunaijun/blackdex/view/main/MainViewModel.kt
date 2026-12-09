@@ -16,12 +16,14 @@ import top.niunaijun.blackbox.entity.dump.DumpResult
 import top.niunaijun.blackdex.app.App
 import top.niunaijun.blackdex.app.AppManager
 import top.niunaijun.blackdex.data.DexDumpRepository
+import top.niunaijun.blackdex.data.DumpStore
 import top.niunaijun.blackdex.data.entity.AppInfo
 import top.niunaijun.blackdex.data.entity.DumpInfo
 import top.niunaijun.blackdex.data.entity.DumpUiState
 import top.niunaijun.blackdex.data.entity.DumpUiState.Error
 import top.niunaijun.blackdex.data.entity.DumpUiState.Phase
-import top.niunaijun.blackdex.util.ExportUtil
+import top.niunaijun.blackdex.util.DexInspector
+import top.niunaijun.blackdex.util.DumpExporter
 import top.niunaijun.blackdex.view.base.BaseViewModel
 import java.io.File
 
@@ -65,6 +67,28 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
         return true
     }
 
+    // ---- list filters ---------------------------------------------------------------------
+
+    /** "Protected" filter chip state; kept here so it survives rotation. */
+    var filterProtected = false
+
+    /** "Dumped" filter chip state. */
+    var filterDumped = false
+
+    private val _dumpedPackages = MutableLiveData<Set<String>>(emptySet())
+
+    /** Packages that currently have a dump on disk. */
+    val dumpedPackages: LiveData<Set<String>> get() = _dumpedPackages
+
+    fun refreshDumpedPackages() {
+        viewModelScope.launch {
+            val set = withContext(Dispatchers.IO) {
+                runCatching { DumpStore.dumpedPackages() }.getOrDefault(emptySet())
+            }
+            _dumpedPackages.value = set
+        }
+    }
+
     // ---- dump operation -------------------------------------------------------------------
 
     private val _dumpState = MutableLiveData<DumpUiState?>()
@@ -103,9 +127,16 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
         }
     }
 
+    /** Operation whose success summary is being computed; later completions are ignored. */
+    private var summarizingOperationId = NO_OPERATION
+
+    /** Cache copy of the APK the current import operation dumps; deleted when it finishes. */
+    private var importFile: File? = null
+
     init {
         runCatching { BlackDexCore.get().registerDumpMonitor(monitor) }
             .onFailure { it.printStackTrace() }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { DumpStore.cleanStaleImports() } }
     }
 
     val isDumping: Boolean get() = _dumpState.value?.isActive == true
@@ -120,16 +151,17 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
     /** Copies a picked APK into the cache and dumps it. Returns false if a dump is running. */
     fun importAndDump(uri: Uri): Boolean {
         val operationId = beginOperation(uri.toString(), null) ?: return false
+        val dst = DumpStore.newImportFile()
+        importFile = dst
+        DumpStore.activeImportPath = dst.absolutePath
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
                 runCatching {
-                    val context = App.getContext()
-                    val dst = File(context.cacheDir, "import_${System.currentTimeMillis()}.apk")
-                    context.contentResolver.openInputStream(uri)?.use { input ->
+                    App.getContext().contentResolver.openInputStream(uri)?.use { input ->
                         dst.outputStream().use { output -> input.copyTo(output) }
                     } ?: return@runCatching null
                     dst.absolutePath
-                }.getOrNull()
+                }.onFailure { it.printStackTrace() }.getOrNull()
             }
             if (!isCurrent(operationId)) return@launch
             when {
@@ -185,9 +217,7 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
         if (!isCurrent(operationId)) return
         when (info.state) {
             DumpInfo.LOADING -> Unit // already LAUNCHING
-            DumpInfo.SUCCESS -> finish(operationId) {
-                it.copy(phase = Phase.SUCCESS, outputDir = info.dir.ifEmpty { it.outputDir })
-            }
+            DumpInfo.SUCCESS -> completeSuccess(operationId, info.dir.ifEmpty { null })
             DumpInfo.FAIL -> finish(operationId) {
                 it.copy(phase = Phase.FAILED, error = Error.ENGINE, errorMessage = info.msg)
             }
@@ -197,7 +227,7 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
 
     private fun onMonitorEvent(operationId: Long, event: MonitorEvent) {
         // Late progress after completion, or events for a different operation, are dropped.
-        if (!isCurrent(operationId)) return
+        if (!isCurrent(operationId) || summarizingOperationId == operationId) return
         val state = _dumpState.value ?: return
         if (state.packageName != null && event.packageName != null &&
             state.packageName != event.packageName
@@ -214,12 +244,35 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
                     )
                 }
             }
-            event.success -> finish(operationId) {
-                // Keep the output dir so the result can offer Open folder / Share.
-                it.copy(phase = Phase.SUCCESS, outputDir = event.dir ?: it.outputDir ?: fallbackDir(it))
-            }
+            event.success -> completeSuccess(operationId, event.dir)
             else -> finish(operationId) {
                 it.copy(phase = Phase.FAILED, error = Error.ENGINE, errorMessage = event.msg)
+            }
+        }
+    }
+
+    /**
+     * Both the monitor and the repository poll can report success; the first one wins. The dump
+     * stays in FINISHING while the dex headers are summarised off the main thread.
+     */
+    private fun completeSuccess(operationId: Long, dir: String?) {
+        if (!isCurrent(operationId) || summarizingOperationId == operationId) return
+        val state = _dumpState.value ?: return
+        summarizingOperationId = operationId
+        detachRepoChannel()
+        val outputDir = dir ?: state.outputDir ?: fallbackDir(state)
+        _dumpState.value = state.copy(phase = Phase.FINISHING, outputDir = outputDir)
+        val packageName = state.packageName ?: outputDir?.let { File(it).name }
+        val protected = mAppListLiveData.value
+            ?.firstOrNull { it.packageName == packageName }?.packer?.isProtected == true
+        viewModelScope.launch {
+            val summary = outputDir?.let { path ->
+                withContext(Dispatchers.IO) {
+                    runCatching { DexInspector.summarize(File(path), protected) }.getOrNull()
+                }
+            }
+            finish(operationId) {
+                it.copy(phase = Phase.SUCCESS, outputDir = outputDir, summary = summary)
             }
         }
     }
@@ -237,48 +290,34 @@ class MainViewModel(private val repo: DexDumpRepository) : BaseViewModel() {
         activeOperationId = NO_OPERATION
         // Detach the repository channel so its fallback poll can no longer report this operation;
         // the suspend dumpDex() itself is cancelled with viewModelScope when the VM is cleared.
+        detachRepoChannel()
+        releaseImportFile()
+        val next = update(state)
+        _dumpState.value = next
+        if (next.phase == Phase.SUCCESS) refreshDumpedPackages()
+    }
+
+    private fun detachRepoChannel() {
         repoChannel?.let { (channel, observer) -> channel.removeObserver(observer) }
         repoChannel = null
-        _dumpState.value = update(state)
+    }
+
+    /** The sandbox has its own copy of the APK by now; drop the cache copy. */
+    private fun releaseImportFile() {
+        val file = importFile ?: return
+        importFile = null
+        DumpStore.activeImportPath = null
+        viewModelScope.launch(Dispatchers.IO) { runCatching { file.delete() } }
     }
 
     // ---- share ----------------------------------------------------------------------------
 
-    sealed class ShareEvent {
-        object Preparing : ShareEvent()
-        class Ready(val zip: File) : ShareEvent()
-        object Failed : ShareEvent()
-    }
-
-    /** One-shot share events; the Activity consumes them with [consumeShareEvent]. */
-    private val _shareEvent = MutableLiveData<ShareEvent?>()
-    val shareEvent: LiveData<ShareEvent?> get() = _shareEvent
-
-    private var sharing = false
-
-    /** Zips [dir] for sharing. Returns false if a share is already being prepared. */
-    fun prepareShare(dir: File): Boolean {
-        if (sharing) return false
-        sharing = true
-        _shareEvent.value = ShareEvent.Preparing
-        viewModelScope.launch {
-            val zip = withContext(Dispatchers.IO) {
-                runCatching { ExportUtil.zipDump(App.getContext(), dir, dir.name) }.getOrNull()
-            }
-            sharing = false
-            _shareEvent.value = if (zip != null) ShareEvent.Ready(zip) else ShareEvent.Failed
-        }
-        return true
-    }
-
-    fun consumeShareEvent() {
-        _shareEvent.value = null
-    }
+    /** Zip/share flow (shared with the Dumps screen). */
+    val exporter = DumpExporter(viewModelScope)
 
     override fun onCleared() {
         mainHandler.removeCallbacksAndMessages(null)
-        repoChannel?.let { (channel, observer) -> channel.removeObserver(observer) }
-        repoChannel = null
+        detachRepoChannel()
         runCatching { BlackDexCore.get().unregisterDumpMonitor(monitor) }
         super.onCleared()
     }

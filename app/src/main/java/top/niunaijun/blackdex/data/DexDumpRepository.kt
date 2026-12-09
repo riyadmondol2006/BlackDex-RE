@@ -1,12 +1,14 @@
 package top.niunaijun.blackdex.data
 
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.os.Build
 import android.net.Uri
 import android.webkit.URLUtil
 import androidx.lifecycle.MutableLiveData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.BlackBoxCore.getPackageManager
@@ -31,8 +33,8 @@ class DexDumpRepository {
 
     fun getAppList(mAppListLiveData: MutableLiveData<List<AppInfo>>) {
 
-        val installedApplications: List<ApplicationInfo> =
-                getPackageManager().getInstalledApplications(0)
+        val pm = getPackageManager()
+        val installedApplications: List<ApplicationInfo> = pm.getInstalledApplications(0)
         val installedList = mutableListOf<AppInfo>()
 
         val showSystem = AppManager.mBlackBoxLoader.isShowSystemApps()
@@ -45,12 +47,26 @@ class DexDumpRepository {
 
             if (!AbiUtils.isSupport(file)) continue
 
+            val scan = PackerDetector.scan(file)
+            val packageInfo = runCatching {
+                pm.getPackageInfo(installedApplication.packageName, 0)
+            }.getOrNull()
+            val splits = installedApplication.splitSourceDirs.orEmpty()
             val info = AppInfo(
-                    installedApplication.loadLabel(getPackageManager()).toString(),
-                    installedApplication.packageName,
-                    installedApplication.loadIcon(getPackageManager()),
-                    PackerDetector.detect(file),
-                    isSystem
+                    name = installedApplication.loadLabel(pm).toString(),
+                    packageName = installedApplication.packageName,
+                    icon = installedApplication.loadIcon(pm),
+                    packer = scan.packer,
+                    system = isSystem,
+                    versionName = packageInfo?.versionName,
+                    versionCode = packageInfo?.let { versionCodeOf(it) } ?: 0L,
+                    targetSdk = installedApplication.targetSdkVersion,
+                    minSdk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        installedApplication.minSdkVersion
+                    } else 0,
+                    apkSize = file.length() + splits.sumOf { File(it).length() },
+                    splitCount = splits.size,
+                    abis = (scan.abis + splitAbis(splits)).distinct(),
             )
             installedList.add(info)
         }
@@ -59,19 +75,34 @@ class DexDumpRepository {
         mAppListLiveData.postValue(installedList)
     }
 
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+        else info.versionCode.toLong()
+
+    /** ABIs of config splits such as `split_config.arm64_v8a.apk` (bundles keep libs there). */
+    private fun splitAbis(splits: Array<out String>): List<String> = splits.mapNotNull { path ->
+        val name = File(path).name.removeSuffix(".apk")
+        val abi = name.substringAfter("config.", "").replace('_', '-')
+        abi.takeIf { it in AppInfo.ABIS_64 || it in AppInfo.ABIS_32 }
+    }
+
     /**
      * Installs [source] into the sandbox, launches it, and waits for the dump to finish.
      *
      * This is a `suspend` function run from the ViewModel's scope, so the wait is cancelled
-     * automatically when the ViewModel is cleared — the old implementation launched a detached
-     * `GlobalScope` coroutine that leaked past the Activity and raced a non-volatile counter.
+     * automatically when the ViewModel is cleared.
      *
      * The dump monitor is the primary completion signal (see MainViewModel); this poll is the
-     * fallback for when the monitor never fires (e.g. the sandbox process was killed). It resolves
-     * as soon as a `.dex` is on disk instead of blind-waiting a fixed interval.
+     * fallback for when the monitor never fires (e.g. the sandbox process was killed). It must not
+     * trust whatever is already in the output dir: the sandbox only wipes it once the guest binds
+     * (after our first poll), and the dumper writes in two passes ~1.5 s apart. So the dump counts
+     * as done only once the guest process is gone (after a settle grace) or the cap is reached,
+     * and it is a SUCCESS only if the dir holds `.dex` files written by THIS run.
      */
     suspend fun dumpDex(source: String, dexDumpLiveData: MutableLiveData<DumpInfo>) {
         dexDumpLiveData.postValue(DumpInfo(DumpInfo.LOADING))
+        val startMs = System.currentTimeMillis()
         val result = withContext(Dispatchers.IO) {
             when {
                 URLUtil.isValidUrl(source) -> BlackDexCore.get().dumpDex(Uri.parse(source))
@@ -85,32 +116,49 @@ class DexDumpRepository {
         }
 
         val packageName = result.packageName
+        val dir = File(BlackBoxCore.get().dexDumpDir, packageName)
+        val freshAfter = startMs - FRESH_SLACK_MS
         // fixCodeItem rebuilds every method body and can legitimately run for minutes.
         val capMs = if (AppManager.mBlackBoxLoader.isFixCodeItem()) FIX_CODE_CAP_MS else NORMAL_CAP_MS
-        val start = System.currentTimeMillis()
-        while (coroutineContext.isActive) {
+        val waitStart = System.currentTimeMillis()
+        var seenRunning = false
+        while (true) {
             delay(POLL_MS)
-            if (BlackDexCore.get().isExistDexFile(packageName)) break
-            val elapsed = System.currentTimeMillis() - start
+            coroutineContext.ensureActive()
+            val elapsed = System.currentTimeMillis() - waitStart
+            val running = withContext(Dispatchers.IO) { BlackDexCore.get().isRunning }
+            if (running) seenRunning = true
             // Grace period before trusting isRunning==false: launchApk may return a beat before
-            // the guest process is actually up, and we must not call TIMEOUT on that gap.
-            if (!BlackDexCore.get().isRunning && elapsed > SETTLE_MS) break
+            // the guest process is actually up. If we never saw it running, wait a bit longer
+            // unless fresh output already proves it came and went.
+            if (!running && elapsed > SETTLE_MS &&
+                (seenRunning || elapsed > START_GRACE_MS || hasFreshDex(dir, freshAfter))
+            ) break
             if (elapsed > capMs) break
         }
 
-        if (BlackDexCore.get().isExistDexFile(packageName)) {
-            val dir = File(BlackBoxCore.get().dexDumpDir, packageName).absolutePath
+        if (hasFreshDex(dir, freshAfter)) {
             dexDumpLiveData.postValue(
-                DumpInfo(DumpInfo.SUCCESS, App.getContext().getString(R.string.dex_save, dir), dir)
+                DumpInfo(DumpInfo.SUCCESS, App.getContext().getString(R.string.dex_save, dir.absolutePath), dir.absolutePath)
             )
         } else {
             dexDumpLiveData.postValue(DumpInfo(DumpInfo.TIMEOUT))
         }
     }
 
+    private suspend fun hasFreshDex(dir: File, notBefore: Long): Boolean = withContext(Dispatchers.IO) {
+        dir.listFiles()?.any {
+            it.isFile && it.name.endsWith(".dex") && it.lastModified() >= notBefore
+        } == true
+    }
+
     companion object {
         private const val POLL_MS = 1_000L
         private const val SETTLE_MS = 3_000L
+        /** How long to wait for a guest process we never saw start. */
+        private const val START_GRACE_MS = 15_000L
+        /** Clock/mtime granularity slack when deciding a dex was written by this run. */
+        private const val FRESH_SLACK_MS = 2_000L
         private const val NORMAL_CAP_MS = 90_000L
         private const val FIX_CODE_CAP_MS = 10 * 60_000L
     }
